@@ -16,7 +16,7 @@ cluster:
   # Ingress controller settings (NGINX or Traefik)
   ingress:
     # Set to "nginx", "traefik", etc. matching your cluster's IngressClass
-    className: nginx
+    className: traefik
     # Default annotations applied to every Ingress (can be overridden per app)
     annotations: {}
       # nginx.ingress.kubernetes.io/proxy-body-size: "16m"
@@ -26,7 +26,7 @@ cluster:
   certManager:
     enabled: true
     # Name of your ClusterIssuer (e.g. letsencrypt-prod, letsencrypt-staging)
-    clusterIssuer: letsencrypt-prod
+    clusterIssuer: selfsigned
 
   # external-dns defaults for automatic DNS record creation
   externalDns:
