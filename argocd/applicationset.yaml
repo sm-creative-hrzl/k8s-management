@@ -1,0 +1,60 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: cluster-apps
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/sm-creative-hrzl/k8s-management.git
+        revision: main
+        files:
+          # Every apps/<app-name>/values.yaml becomes an ArgoCD Application.
+          # Reference examples live under examples/ and are not deployed.
+          - path: apps/*/values.yaml
+  template:
+    metadata:
+      name: '{{.path.basenameNormalized}}'
+      labels:
+        app.kubernetes.io/part-of: k8s-management
+        app.kubernetes.io/name: '{{.path.basenameNormalized}}'
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: apps
+      # Multi-source combines the shared Helm chart with cluster defaults and
+      # per-app values.yaml without requiring relative "../" paths.
+      sources:
+        - repoURL: https://github.com/sm-creative-hrzl/k8s-management.git
+          targetRevision: main
+          path: charts/app
+          helm:
+            releaseName: '{{.path.basenameNormalized}}'
+            valueFiles:
+              - $values/cluster/values-cluster.yaml
+              - $values/{{.path.path}}/values.yaml
+        - repoURL: https://github.com/sm-creative-hrzl/k8s-management.git
+          targetRevision: main
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        # Defaults to the app folder name; apps in a shared stack can override via `argocd.namespace`
+        namespace: '{{ dig "argocd" "namespace" "" . | default .path.basenameNormalized }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+          allowEmpty: false
+        syncOptions:
+          - CreateNamespace=true
+          - PrunePropagationPolicy=foreground
+          - PruneLast=true
+          - ApplyOutOfSyncOnly=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 5s
+            factor: 2
+            maxDuration: 3m

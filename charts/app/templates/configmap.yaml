@@ -1,0 +1,38 @@
+{{- if .Values.config.env -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "app.fullname" . }}-env
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  {{- range $k := (keys .Values.config.env | sortAlpha) }}
+  {{ $k }}: {{ toString (index $.Values.config.env $k) | quote }}
+  {{- end }}
+{{- end }}
+{{- if and .Values.config.env .Values.config.files }}
+---
+{{- end }}
+{{- if .Values.config.files -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "app.fullname" . }}-files
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  {{- range $name := (keys .Values.config.files | sortAlpha) }}
+  {{- $file := index $.Values.config.files $name }}
+  {{- $key := $file.subPath | default $name }}
+  {{ $key }}: |
+    {{- $file.content | trimSuffix "\n" | nindent 4 }}
+  {{- end }}
+{{- end -}}

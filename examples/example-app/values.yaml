@@ -1,0 +1,99 @@
+# ==============================================================================
+# Full Reference Example (NOT deployed by ArgoCD - lives under examples/)
+# ==============================================================================
+# This example exercises all major chart capabilities (Ingress + cert-manager +
+# external-dns, SealedSecret references, HPA, PDB, PVC, DB migration PreSync
+# Job, CronJob, and ConfigMap files) and is validated automatically by CI.
+# ==============================================================================
+
+image:
+  repository: ghcr.io/sm-creative-hrzl/example-api
+  tag: "1.4.2"
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+service:
+  targetPort: 8080
+  extraPorts:
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+
+ingress:
+  enabled: true
+  subdomain: example-api
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+
+config:
+  env:
+    APP_ENV: production
+    LOG_LEVEL: info
+  files:
+    runtime-config:
+      mountPath: /etc/app/runtime.json
+      subPath: runtime.json
+      content: |
+        {
+          "cacheTtlSeconds": 300
+        }
+
+# References Secrets managed by SealedSecrets in the kubernetes infra repo
+envFromSecrets:
+  - example-api-secrets
+
+secretEnv:
+  - name: DATABASE_URL
+    secretName: example-api-db
+    key: url
+
+probes:
+  enabled: true
+  path: /healthz
+  startup:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    failureThreshold: 20
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 75
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+persistence:
+  uploads:
+    enabled: true
+    mountPath: /var/app/uploads
+    size: 5Gi
+    accessMode: ReadWriteMany
+    retain: true
+
+migration:
+  enabled: true
+  command: ["./app", "migrate"]
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+
+cronJobs:
+  cleanup:
+    enabled: true
+    schedule: "0 3 * * *"
+    timeZone: "UTC"
+    command: ["./app", "cleanup"]

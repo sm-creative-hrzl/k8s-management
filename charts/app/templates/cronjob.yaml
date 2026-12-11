@@ -1,0 +1,93 @@
+{{- $fullname := include "app.fullname" . -}}
+{{- range $name := (keys (.Values.cronJobs | default dict) | sortAlpha) }}
+{{- $cj := index $.Values.cronJobs $name }}
+{{- if $cj.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ printf "%s-%s" $fullname $name | trunc 52 | trimSuffix "-" }}
+  labels:
+    {{- include "app.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: cronjob
+  {{- $annotations := merge (deepCopy ($cj.annotations | default dict)) ($.Values.commonAnnotations | default dict) }}
+  {{- if $annotations }}
+  annotations:
+    {{- toYaml $annotations | nindent 4 }}
+  {{- end }}
+spec:
+  schedule: {{ $cj.schedule | quote }}
+  {{- if $cj.timeZone }}
+  timeZone: {{ $cj.timeZone | quote }}
+  {{- end }}
+  concurrencyPolicy: {{ $cj.concurrencyPolicy | default "Forbid" }}
+  successfulJobsHistoryLimit: {{ if not (kindIs "invalid" $cj.successfulJobsHistoryLimit) }}{{ $cj.successfulJobsHistoryLimit }}{{ else }}3{{ end }}
+  failedJobsHistoryLimit: {{ if not (kindIs "invalid" $cj.failedJobsHistoryLimit) }}{{ $cj.failedJobsHistoryLimit }}{{ else }}3{{ end }}
+  suspend: {{ $cj.suspend | default false }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ if not (kindIs "invalid" $cj.backoffLimit) }}{{ $cj.backoffLimit }}{{ else }}2{{ end }}
+      {{- if $cj.activeDeadlineSeconds }}
+      activeDeadlineSeconds: {{ $cj.activeDeadlineSeconds }}
+      {{- end }}
+      template:
+        metadata:
+          labels:
+            {{- include "app.labels" $ | nindent 12 }}
+            app.kubernetes.io/component: cronjob
+            {{- with $.Values.podLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        spec:
+          restartPolicy: {{ $cj.restartPolicy | default "OnFailure" }}
+          {{- with (include "app.imagePullSecrets" $) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          serviceAccountName: {{ include "app.serviceAccountName" $ }}
+          {{- with $.Values.podSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: {{ $name }}
+              image: {{ include "app.image" (dict "image" $cj.image "root" $) | quote }}
+              imagePullPolicy: {{ ($cj.image | default dict).pullPolicy | default $.Values.image.pullPolicy }}
+              {{- with $cj.command }}
+              command:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              {{- with $cj.args }}
+              args:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              {{- with $.Values.securityContext }}
+              securityContext:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              {{- with (include "app.envFrom" $) }}
+              {{- . | nindent 14 }}
+              {{- end }}
+              {{- with (include "app.env" (dict "root" $ "env" $cj.env "extraEnv" $cj.extraEnv)) }}
+              {{- . | nindent 14 }}
+              {{- end }}
+              {{- $res := $cj.resources | default $.Values.resources }}
+              {{- with $res }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              {{- with (include "app.volumeMounts" (dict "root" $ "includePersistence" ($cj.mountPersistence | default false))) }}
+              {{- . | nindent 14 }}
+              {{- end }}
+          {{- with (include "app.volumes" (dict "root" $ "includePersistence" ($cj.mountPersistence | default false))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          {{- with $.Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $.Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,17 @@
+Application "{{ include "app.fullname" . }}" has been rendered.
+
+Image: {{ include "app.image" (dict "image" .Values.image "root" .) }}
+{{- if .Values.ingress.enabled }}
+{{- if .Values.ingress.hosts }}
+Hosts:
+{{- range .Values.ingress.hosts }}
+  - https://{{ .host }}
+{{- end }}
+{{- else if .Values.ingress.host }}
+Host: https://{{ .Values.ingress.host }}
+{{- else if .Values.ingress.subdomain }}
+Host: https://{{ .Values.ingress.subdomain }}.{{ .Values.cluster.baseDomain }}
+{{- end }}
+{{- else if .Values.service.enabled }}
+Internal Service: {{ include "app.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+{{- end }}

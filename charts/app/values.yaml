@@ -1,0 +1,358 @@
+# ==============================================================================
+# Default values for charts/app
+# ==============================================================================
+# Cluster-wide settings live in cluster/values-cluster.yaml.
+# App-specific overrides live in apps/<app-name>/values.yaml.
+# ==============================================================================
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Optional ArgoCD ApplicationSet metadata (read by argocd/applicationset.yaml)
+argocd:
+  # Leave empty to deploy into a namespace matching the folder name under apps/.
+  # Set a shared namespace when multiple apps in apps/ need to communicate in the same namespace.
+  namespace: ""
+
+# Extra labels / annotations applied to all resources created by this chart
+commonLabels: {}
+commonAnnotations: {}
+
+# ------------------------------------------------------------------------------
+# Cluster defaults (populated via cluster/values-cluster.yaml)
+# ------------------------------------------------------------------------------
+cluster:
+  baseDomain: ""
+  ingress:
+    className: ""
+    annotations: {}
+  certManager:
+    enabled: true
+    clusterIssuer: ""
+  externalDns:
+    enabled: true
+    ttl: 300
+    target: ""
+    annotations: {}
+  registry:
+    imagePullSecrets: []
+  storage:
+    defaultClassName: ""
+
+# ------------------------------------------------------------------------------
+# Workload & Container Image
+# ------------------------------------------------------------------------------
+replicaCount: 1
+revisionHistoryLimit: 5
+terminationGracePeriodSeconds: 30
+
+# Deployment strategy (set type: Recreate for ReadWriteOnce PVC workloads)
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+image:
+  # Full image repository (e.g. ghcr.io/sm-creative-hrzl/my-app)
+  repository: ""
+  # Image tag (e.g. 1.2.3). Update this value to release a new version.
+  tag: ""
+  # Optional immutable digest (e.g. sha256:abcdef...)
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Inherit cluster.registry.imagePullSecrets automatically
+useClusterImagePullSecrets: true
+# Additional app-specific imagePullSecrets (e.g. - name: my-registry-secret)
+imagePullSecrets: []
+
+# Optional container entrypoint overrides
+command: []
+args: []
+
+# ------------------------------------------------------------------------------
+# Service & Networking
+# ------------------------------------------------------------------------------
+service:
+  enabled: true
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+  portName: http
+  annotations: {}
+  # Additional container/service ports
+  # extraPorts:
+  #   - name: metrics
+  #     port: 9090
+  #     targetPort: 9090
+  #     protocol: TCP
+  extraPorts: []
+
+# ------------------------------------------------------------------------------
+# Ingress, DNS (external-dns) & TLS (cert-manager)
+# ------------------------------------------------------------------------------
+ingress:
+  enabled: false
+  # Override cluster.ingress.className if needed
+  className: ""
+  # Simple single-host configuration (takes precedence over subdomain)
+  host: ""
+  # Shorthand subdomain combined with cluster.baseDomain (e.g. "api" -> "api.example.com")
+  subdomain: ""
+  # Default path rules used with `host` or `subdomain`
+  paths:
+    - path: /
+      pathType: Prefix
+  # Advanced multi-host routing (takes precedence over `host` and `subdomain`)
+  # hosts:
+  #   - host: api.example.com
+  #     paths:
+  #       - path: /
+  #         pathType: Prefix
+  #         servicePort: http
+  hosts: []
+  annotations: {}
+
+  tls:
+    # null = inherit cluster.certManager.enabled; set true/false to override
+    enabled: null
+    # Override cluster.certManager.clusterIssuer if needed
+    clusterIssuer: ""
+    # Defaults to "<fullname>-tls" when empty
+    secretName: ""
+    # Additional manual TLS entries if using multiple certificates
+    extraTls: []
+
+  externalDns:
+    # null = inherit cluster.externalDns.enabled; set true/false to override
+    enabled: null
+    # Override cluster.externalDns.ttl if needed (null = inherit)
+    ttl: null
+    # Override cluster.externalDns.target if needed
+    target: ""
+    annotations: {}
+
+# ------------------------------------------------------------------------------
+# Configuration & Secrets (Sealed Secrets compatible)
+# ------------------------------------------------------------------------------
+config:
+  # Non-sensitive key/value environment variables stored in a managed ConfigMap
+  # env:
+  #   LOG_LEVEL: info
+  #   NODE_ENV: production
+  env: {}
+  # Configuration files stored in a managed ConfigMap and mounted into the container
+  # files:
+  #   app-config:
+  #     mountPath: /etc/app/config.json
+  #     subPath: config.json
+  #     content: |
+  #       {"featureX": true}
+  files: {}
+
+# Plain environment variables injected directly into the container
+# Supports either a key: value map OR a list of standard Kubernetes env items
+env: {}
+
+# Extra raw Kubernetes env entries (supports fieldRef, resourceFieldRef, etc.)
+extraEnv: []
+
+# Mount all keys from existing ConfigMaps as environment variables
+envFromConfigMaps: []
+  # - name: shared-config
+  #   optional: false
+
+# Mount all keys from existing Secrets (e.g. created by SealedSecrets) as env vars
+# Accepts either string names ("my-app-secrets") or objects ({name: "my-app-secrets", optional: false})
+envFromSecrets: []
+
+# Map individual keys from existing Secrets (e.g. SealedSecrets) to specific env vars
+# secretEnv:
+#   - name: DATABASE_URL
+#     secretName: my-app-db-secret
+#     key: url
+#     optional: false
+secretEnv: []
+
+# Mount existing Secrets (e.g. SealedSecrets) as files in the container
+# secretVolumes:
+#   - name: tls-client
+#     secretName: my-app-client-cert
+#     mountPath: /etc/certs
+#     readOnly: true
+#     optional: false
+secretVolumes: []
+
+# ------------------------------------------------------------------------------
+# Health Checks / Probes
+# ------------------------------------------------------------------------------
+probes:
+  enabled: true
+  # Default HTTP path & port used by liveness/readiness unless custom handlers are set
+  path: /healthz
+  port: http
+  startup:
+    enabled: false
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 30
+  liveness:
+    enabled: true
+    initialDelaySeconds: 15
+    periodSeconds: 15
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+# ------------------------------------------------------------------------------
+# Resources, Autoscaling & Availability
+# ------------------------------------------------------------------------------
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 75
+  targetMemoryUtilizationPercentage: null
+  behavior: {}
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+  maxUnavailable: null
+
+# ------------------------------------------------------------------------------
+# Storage (PersistentVolumeClaims & EmptyDirs)
+# ------------------------------------------------------------------------------
+# persistence:
+#   data:
+#     enabled: true
+#     mountPath: /data
+#     subPath: ""
+#     accessMode: ReadWriteOnce
+#     size: 10Gi
+#     storageClass: ""        # Empty inherits cluster.storage.defaultClassName
+#     existingClaim: ""       # Reuse an existing PVC instead of creating one
+#     retain: true            # Protects PVC from accidental ArgoCD prune/Helm delete
+#     readOnly: false
+#     annotations: {}
+persistence: {}
+
+# Ephemeral writable directories (handy when readOnlyRootFilesystem: true)
+# emptyDirs:
+#   tmp:
+#     mountPath: /tmp
+#     sizeLimit: 256Mi
+emptyDirs: {}
+
+# ------------------------------------------------------------------------------
+# Lifecycle Hooks: Init Containers, DB Migrations & CronJobs
+# ------------------------------------------------------------------------------
+# Standard Kubernetes initContainer specs
+initContainers: []
+
+# Sidecar containers added alongside the main app container
+extraContainers: []
+
+# Pre-sync / pre-upgrade migration Job (runs automatically in ArgoCD before Deployment sync)
+migration:
+  enabled: false
+  # Uses ArgoCD PreSync hook by default; set hookType: helm for pure Helm installs
+  hookType: argocd
+  hookDeletePolicy: BeforeHookCreation
+  # Optional image override (defaults to the main app image)
+  image: {}
+  command: []
+  args: []
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 300
+  restartPolicy: Never
+  resources: {}
+  env: {}
+  extraEnv: []
+  mountPersistence: false
+  annotations: {}
+
+# Scheduled CronJobs sharing the app's image, env, and secrets by default
+# cronJobs:
+#   cleanup:
+#     enabled: true
+#     schedule: "0 3 * * *"
+#     timeZone: "UTC"
+#     concurrencyPolicy: Forbid
+#     successfulJobsHistoryLimit: 3
+#     failedJobsHistoryLimit: 3
+#     suspend: false
+#     backoffLimit: 2
+#     activeDeadlineSeconds: 600
+#     command: ["node", "dist/cleanup.js"]
+#     args: []
+#     image: {}
+#     resources: {}
+#     env: {}
+#     extraEnv: []
+#     mountPersistence: false
+cronJobs: {}
+
+# ------------------------------------------------------------------------------
+# Security, ServiceAccount & Pod Scheduling
+# ------------------------------------------------------------------------------
+serviceAccount:
+  create: true
+  name: ""
+  automountServiceAccountToken: false
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: false
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+extraVolumes: []
+extraVolumeMounts: []
+
+# ------------------------------------------------------------------------------
+# NetworkPolicy (opt-in)
+# ------------------------------------------------------------------------------
+networkPolicy:
+  enabled: false
+  # Allow traffic from the ingress controller namespace(s)
+  ingressNamespaceSelector: {}
+    # kubernetes.io/metadata.name: ingress-nginx
+  allowSameNamespace: true
+  extraIngress: []
+  egress: []
+
+# ------------------------------------------------------------------------------
+# Extra Raw Manifests (escape hatch, e.g. Middleware, ServiceMonitor, etc.)
+# ------------------------------------------------------------------------------
+extraManifests: []

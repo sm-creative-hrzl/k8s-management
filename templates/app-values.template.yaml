@@ -1,0 +1,179 @@
+# ==============================================================================
+# Application Configuration Template
+# ==============================================================================
+# How to onboard a new app:
+#   1. Copy this file to: apps/<app-name>/values.yaml
+#      (or run: ./scripts/new-app.sh <app-name>)
+#   2. Fill in `image.repository`, `image.tag`, `service.targetPort`, and `ingress`.
+#   3. Commit & push to `main` -> ArgoCD ApplicationSet automatically deploys it
+#      into namespace `<app-name>`.
+#
+# How to release a new version:
+#   - Update `image.tag` below, commit, and push.
+#
+# Cluster defaults (Ingress class, cert-manager ClusterIssuer, external-dns,
+# base domain, registry imagePullSecrets) are inherited automatically from:
+#   cluster/values-cluster.yaml
+# ==============================================================================
+
+# Optional: deploy into a shared namespace instead of `<app-name>`
+# argocd:
+#   namespace: my-stack
+# fullnameOverride: my-service
+
+# ------------------------------------------------------------------------------
+# 1. Container Image (update `tag` to release a new version)
+# ------------------------------------------------------------------------------
+image:
+  repository: ghcr.io/sm-creative-hrzl/__APP_NAME__
+  tag: "0.1.0"
+  # Optional immutable digest for pinned releases:
+  # digest: "sha256:..."
+  # pullPolicy: IfNotPresent
+
+# Set to false if using a public image and the namespace has no pull secret
+# useClusterImagePullSecrets: true
+# imagePullSecrets:
+#   - name: custom-registry-secret
+
+# ------------------------------------------------------------------------------
+# 2. Networking & DNS (Ingress + cert-manager + external-dns)
+# ------------------------------------------------------------------------------
+service:
+  # Container port your app listens on
+  targetPort: 8080
+  # port: 80
+  # extraPorts:
+  #   - name: metrics
+  #     port: 9090
+  #     targetPort: 9090
+
+ingress:
+  enabled: true
+  # Option A: Subdomain under cluster.baseDomain (e.g. "__APP_NAME__.example.com")
+  subdomain: __APP_NAME__
+  # Option B: Explicit full hostname (overrides `subdomain`)
+  # host: __APP_NAME__.custom-domain.com
+  # Option C: Multiple hosts / custom paths (overrides `host` & `subdomain`)
+  # hosts:
+  #   - host: __APP_NAME__.example.com
+  #     paths:
+  #       - path: /
+  #         pathType: Prefix
+  # annotations:
+  #   nginx.ingress.kubernetes.io/proxy-body-size: "32m"
+  # tls:
+  #   enabled: true           # Inherits cluster.certManager.enabled by default
+  #   clusterIssuer: ""       # Inherits cluster.certManager.clusterIssuer
+  # externalDns:
+  #   enabled: true           # Inherits cluster.externalDns.enabled by default
+  #   ttl: 300
+
+# ------------------------------------------------------------------------------
+# 3. Configuration & Secrets (Sealed Secrets from your k8s infra repo)
+# ------------------------------------------------------------------------------
+# Non-sensitive env vars (stored in a ConfigMap; changes trigger pod rollout)
+config:
+  env:
+    LOG_LEVEL: info
+  # files:
+  #   settings:
+  #     mountPath: /etc/app/settings.json
+  #     subPath: settings.json
+  #     content: |
+  #       {"featureEnabled": true}
+
+# Mount ALL keys from existing Kubernetes Secrets (e.g. SealedSecrets) as env vars
+envFromSecrets: []
+  # - __APP_NAME__-secrets
+
+# Or map specific Secret keys to specific env var names
+# secretEnv:
+#   - name: DATABASE_URL
+#     secretName: __APP_NAME__-db
+#     key: connection-string
+
+# Mount existing Secrets as files
+# secretVolumes:
+#   - name: app-certs
+#     secretName: __APP_NAME__-certs
+#     mountPath: /etc/certs
+
+# ------------------------------------------------------------------------------
+# 4. Health Checks
+# ------------------------------------------------------------------------------
+probes:
+  enabled: true
+  path: /healthz
+  # startup:
+  #   enabled: true
+  #   failureThreshold: 30
+
+# ------------------------------------------------------------------------------
+# 5. Replicas, Resources & Reliability
+# ------------------------------------------------------------------------------
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+# Enable HPA for production workloads (when enabled, replicaCount is ignored)
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 75
+  # targetMemoryUtilizationPercentage: 80
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# ------------------------------------------------------------------------------
+# 6. Optional: Persistent Storage (PVC)
+# ------------------------------------------------------------------------------
+# Tip: For ReadWriteOnce PVCs, also set `strategy: { type: Recreate }`.
+# persistence:
+#   data:
+#     enabled: true
+#     mountPath: /data
+#     size: 10Gi
+#     accessMode: ReadWriteOnce
+#     retain: true            # Prevents ArgoCD prune from deleting your PVC
+
+# ------------------------------------------------------------------------------
+# 7. Optional: Init Containers, Pre-Sync DB Migrations & CronJobs
+# ------------------------------------------------------------------------------
+# initContainers:
+#   - name: wait-for-db
+#     image: busybox:1.36
+#     command: ["sh", "-c", "until nc -z postgres 5432; do sleep 2; done"]
+
+# Runs automatically as an ArgoCD PreSync Job before rolling out the new Deployment
+# migration:
+#   enabled: true
+#   command: ["npm", "run", "db:migrate"]
+
+# Scheduled jobs sharing this app's image, ConfigMap, and SealedSecrets
+# cronJobs:
+#   nightly-cleanup:
+#     enabled: true
+#     schedule: "0 3 * * *"
+#     timeZone: "UTC"
+#     command: ["node", "dist/cleanup.js"]
+
+# ------------------------------------------------------------------------------
+# 8. Optional: Security Context Overrides (if container needs root or writable FS)
+# ------------------------------------------------------------------------------
+# podSecurityContext:
+#   runAsNonRoot: false
+# securityContext:
+#   readOnlyRootFilesystem: true
+# emptyDirs:
+#   tmp:
+#     mountPath: /tmp
+#     sizeLimit: 128Mi

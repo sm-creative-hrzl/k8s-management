@@ -1,0 +1,124 @@
+{{- if .Values.ingress.enabled -}}
+{{- $fullname := include "app.fullname" . -}}
+{{- $defaultPortName := .Values.service.portName | default "http" -}}
+{{- $defaultPaths := .Values.ingress.paths | default (list (dict "path" "/" "pathType" "Prefix")) -}}
+
+{{- /* Resolve host list from ingress.hosts, ingress.host, or ingress.subdomain + cluster.baseDomain */ -}}
+{{- $hosts := list -}}
+{{- if .Values.ingress.hosts -}}
+  {{- range .Values.ingress.hosts -}}
+    {{- $h := dict "host" .host "paths" (.paths | default $defaultPaths) -}}
+    {{- $hosts = append $hosts $h -}}
+  {{- end -}}
+{{- else if .Values.ingress.host -}}
+  {{- $hosts = append $hosts (dict "host" .Values.ingress.host "paths" $defaultPaths) -}}
+{{- else if .Values.ingress.subdomain -}}
+  {{- if not .Values.cluster.baseDomain -}}
+    {{- fail "ingress.subdomain is set, but cluster.baseDomain is empty (set it in cluster/values-cluster.yaml)" -}}
+  {{- end -}}
+  {{- $resolvedHost := printf "%s.%s" .Values.ingress.subdomain .Values.cluster.baseDomain -}}
+  {{- $hosts = append $hosts (dict "host" $resolvedHost "paths" $defaultPaths) -}}
+{{- else -}}
+  {{- fail "ingress.enabled is true, but no host is configured (set ingress.host, ingress.subdomain, or ingress.hosts)" -}}
+{{- end -}}
+
+{{- $hostNames := list -}}
+{{- range $hosts -}}
+  {{- $hostNames = append $hostNames .host -}}
+{{- end -}}
+
+{{- /* Resolve className, TLS/cert-manager, and external-dns toggles with cluster fallbacks */ -}}
+{{- $className := .Values.ingress.className | default .Values.cluster.ingress.className -}}
+
+{{- $tlsEnabled := .Values.cluster.certManager.enabled -}}
+{{- if not (kindIs "invalid" .Values.ingress.tls.enabled) -}}
+  {{- $tlsEnabled = .Values.ingress.tls.enabled -}}
+{{- end -}}
+{{- $clusterIssuer := .Values.ingress.tls.clusterIssuer | default .Values.cluster.certManager.clusterIssuer -}}
+
+{{- $externalDnsEnabled := .Values.cluster.externalDns.enabled -}}
+{{- if not (kindIs "invalid" .Values.ingress.externalDns.enabled) -}}
+  {{- $externalDnsEnabled = .Values.ingress.externalDns.enabled -}}
+{{- end -}}
+{{- $externalDnsTtl := .Values.cluster.externalDns.ttl -}}
+{{- if not (kindIs "invalid" .Values.ingress.externalDns.ttl) -}}
+  {{- $externalDnsTtl = .Values.ingress.externalDns.ttl -}}
+{{- end -}}
+{{- $externalDnsTarget := .Values.ingress.externalDns.target | default .Values.cluster.externalDns.target -}}
+
+{{- /* Build merged annotations (per-app overrides win over cluster defaults) */ -}}
+{{- $annotations := dict -}}
+{{- range $k, $v := (.Values.commonAnnotations | default dict) -}}
+  {{- $_ := set $annotations $k $v -}}
+{{- end -}}
+{{- range $k, $v := (.Values.cluster.ingress.annotations | default dict) -}}
+  {{- $_ := set $annotations $k $v -}}
+{{- end -}}
+{{- if and $tlsEnabled $clusterIssuer -}}
+  {{- $_ := set $annotations "cert-manager.io/cluster-issuer" $clusterIssuer -}}
+{{- end -}}
+{{- if $externalDnsEnabled -}}
+  {{- range $k, $v := (.Values.cluster.externalDns.annotations | default dict) -}}
+    {{- $_ := set $annotations $k $v -}}
+  {{- end -}}
+  {{- $_ := set $annotations "external-dns.alpha.kubernetes.io/hostname" (join "," $hostNames) -}}
+  {{- if $externalDnsTtl -}}
+    {{- $_ := set $annotations "external-dns.alpha.kubernetes.io/ttl" (toString $externalDnsTtl) -}}
+  {{- end -}}
+  {{- if $externalDnsTarget -}}
+    {{- $_ := set $annotations "external-dns.alpha.kubernetes.io/target" $externalDnsTarget -}}
+  {{- end -}}
+  {{- range $k, $v := (.Values.ingress.externalDns.annotations | default dict) -}}
+    {{- $_ := set $annotations $k $v -}}
+  {{- end -}}
+{{- end -}}
+{{- range $k, $v := (.Values.ingress.annotations | default dict) -}}
+  {{- $_ := set $annotations $k $v -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  {{- if $annotations }}
+  annotations:
+    {{- toYaml $annotations | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if $className }}
+  ingressClassName: {{ $className }}
+  {{- end }}
+  {{- if or $tlsEnabled .Values.ingress.tls.extraTls }}
+  tls:
+    {{- if $tlsEnabled }}
+    - secretName: {{ .Values.ingress.tls.secretName | default (printf "%s-tls" $fullname) }}
+      hosts:
+        {{- range $hostNames }}
+        - {{ . | quote }}
+        {{- end }}
+    {{- end }}
+    {{- with .Values.ingress.tls.extraTls }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+  rules:
+    {{- range $hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path | default "/" }}
+            pathType: {{ .pathType | default "Prefix" }}
+            backend:
+              service:
+                name: {{ .serviceName | default $fullname }}
+                port:
+                  {{- if .servicePortNumber }}
+                  number: {{ .servicePortNumber }}
+                  {{- else }}
+                  name: {{ .servicePort | default $defaultPortName }}
+                  {{- end }}
+          {{- end }}
+    {{- end }}
+{{- end -}}

@@ -1,0 +1,46 @@
+# ==============================================================================
+# Test Deployment: Example Voting App - Redis Queue
+# Backing service for `vote` and `worker` inside namespace `voting-app`.
+# ==============================================================================
+
+argocd:
+  namespace: voting-app
+
+# Must be named `redis` to match the hardcoded hostname in `vote` and `worker`
+fullnameOverride: redis
+
+image:
+  repository: redis
+  tag: "7-alpine"
+
+useClusterImagePullSecrets: false
+
+replicaCount: 1
+
+service:
+  enabled: true
+  portName: redis
+  port: 6379
+  targetPort: 6379
+
+ingress:
+  enabled: false
+
+probes:
+  enabled: true
+  liveness:
+    tcpSocket:
+      port: redis
+  readiness:
+    tcpSocket:
+      port: redis
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+podSecurityContext: null
+securityContext: null

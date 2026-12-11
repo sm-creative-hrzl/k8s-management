@@ -1,0 +1,39 @@
+{{- $fullname := include "app.fullname" . -}}
+{{- range $name := (keys (.Values.persistence | default dict) | sortAlpha) }}
+{{- $pvc := index $.Values.persistence $name }}
+{{- if and $pvc.enabled (not $pvc.existingClaim) }}
+{{- $retain := true }}
+{{- if not (kindIs "invalid" $pvc.retain) }}
+  {{- $retain = $pvc.retain }}
+{{- end }}
+{{- $storageClass := $pvc.storageClass | default $.Values.cluster.storage.defaultClassName }}
+{{- $annotations := deepCopy ($.Values.commonAnnotations | default dict) }}
+{{- if $retain }}
+  {{- $_ := set $annotations "helm.sh/resource-policy" "keep" }}
+  {{- $_ := set $annotations "argocd.argoproj.io/sync-options" "Delete=false" }}
+{{- end }}
+{{- range $k, $v := ($pvc.annotations | default dict) }}
+  {{- $_ := set $annotations $k $v }}
+{{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ printf "%s-%s" $fullname $name }}
+  labels:
+    {{- include "app.labels" $ | nindent 4 }}
+  {{- if $annotations }}
+  annotations:
+    {{- toYaml $annotations | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    - {{ $pvc.accessMode | default "ReadWriteOnce" }}
+  {{- if $storageClass }}
+  storageClassName: {{ $storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $pvc.size | default "1Gi" }}
+{{- end }}
+{{- end }}

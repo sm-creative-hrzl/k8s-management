@@ -1,0 +1,91 @@
+{{- if .Values.migration.enabled -}}
+{{- $fullname := include "app.fullname" . -}}
+{{- $mig := .Values.migration -}}
+{{- $annotations := deepCopy (.Values.commonAnnotations | default dict) -}}
+{{- if eq ($mig.hookType | default "argocd") "helm" -}}
+  {{- $_ := set $annotations "helm.sh/hook" "pre-install,pre-upgrade" -}}
+  {{- $_ := set $annotations "helm.sh/hook-delete-policy" "before-hook-creation" -}}
+{{- else -}}
+  {{- $_ := set $annotations "argocd.argoproj.io/hook" "PreSync" -}}
+  {{- $_ := set $annotations "argocd.argoproj.io/hook-delete-policy" ($mig.hookDeletePolicy | default "BeforeHookCreation") -}}
+{{- end -}}
+{{- range $k, $v := ($mig.annotations | default dict) -}}
+  {{- $_ := set $annotations $k $v -}}
+{{- end -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-migration" $fullname }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
+  annotations:
+    {{- toYaml $annotations | nindent 4 }}
+spec:
+  backoffLimit: {{ $mig.backoffLimit | default 3 }}
+  {{- if $mig.activeDeadlineSeconds }}
+  activeDeadlineSeconds: {{ $mig.activeDeadlineSeconds }}
+  {{- end }}
+  {{- if not (kindIs "invalid" $mig.ttlSecondsAfterFinished) }}
+  ttlSecondsAfterFinished: {{ $mig.ttlSecondsAfterFinished }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "app.labels" . | nindent 8 }}
+        app.kubernetes.io/component: migration
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      restartPolicy: {{ $mig.restartPolicy | default "Never" }}
+      {{- with (include "app.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      serviceAccountName: {{ include "app.serviceAccountName" . }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migration
+          image: {{ include "app.image" (dict "image" $mig.image "root" .) | quote }}
+          imagePullPolicy: {{ ($mig.image | default dict).pullPolicy | default .Values.image.pullPolicy }}
+          {{- with $mig.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $mig.args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with (include "app.envFrom" .) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          {{- with (include "app.env" (dict "root" . "env" $mig.env "extraEnv" $mig.extraEnv)) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          {{- $res := $mig.resources | default .Values.resources }}
+          {{- with $res }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with (include "app.volumeMounts" (dict "root" . "includePersistence" ($mig.mountPersistence | default false))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+      {{- with (include "app.volumes" (dict "root" . "includePersistence" ($mig.mountPersistence | default false))) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end -}}

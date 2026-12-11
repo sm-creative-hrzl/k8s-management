@@ -1,0 +1,49 @@
+# ==============================================================================
+# Test Deployment: Example Voting App - Vote Frontend
+# Source: https://github.com/orgs/dockersamples/packages?repo_name=example-voting-app
+# ==============================================================================
+
+argocd:
+  namespace: voting-app
+
+fullnameOverride: vote
+
+image:
+  repository: ghcr.io/dockersamples/example-voting-app-vote
+  # Tip: switch between "before" and "after" to test ArgoCD rolling updates
+  tag: "after"
+
+# Public GHCR image - do not require cluster private registry pull secrets
+useClusterImagePullSecrets: false
+
+replicaCount: 1
+
+service:
+  enabled: true
+  port: 80
+  targetPort: 80
+
+ingress:
+  enabled: true
+  # Resolves to vote.<cluster.baseDomain> with cert-manager TLS + external-dns
+  subdomain: vote
+
+config:
+  env:
+    OPTION_A: Cats
+    OPTION_B: Dogs
+
+probes:
+  enabled: true
+  path: /
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+# Upstream image runs gunicorn as root on port 80
+podSecurityContext: null
+securityContext: null

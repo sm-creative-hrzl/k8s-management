@@ -1,0 +1,42 @@
+# ==============================================================================
+# Test Deployment: Example Voting App - Background Worker (.NET)
+# Source: https://github.com/orgs/dockersamples/packages?repo_name=example-voting-app
+# ==============================================================================
+# Consumes votes from `redis:6379` and persists totals to `db:5432`
+# inside the shared `voting-app` namespace.
+# ==============================================================================
+
+argocd:
+  namespace: voting-app
+
+fullnameOverride: worker
+
+image:
+  repository: ghcr.io/dockersamples/example-voting-app-worker
+  tag: "latest"
+
+# Public GHCR image - do not require cluster private registry pull secrets
+useClusterImagePullSecrets: false
+
+replicaCount: 1
+
+# Background worker does not expose an HTTP port
+service:
+  enabled: false
+
+ingress:
+  enabled: false
+
+probes:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+# Upstream .NET sample image runs as root
+podSecurityContext: null
+securityContext: null

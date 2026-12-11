@@ -1,0 +1,68 @@
+# ==============================================================================
+# Test Deployment: Example Voting App - PostgreSQL Database
+# Backing service for `worker` and `result` inside namespace `voting-app`.
+# ==============================================================================
+
+argocd:
+  namespace: voting-app
+
+# Must be named `db` to match the hardcoded hostname in `worker` and `result`
+fullnameOverride: db
+
+image:
+  repository: postgres
+  tag: "15-alpine"
+
+useClusterImagePullSecrets: false
+
+replicaCount: 1
+
+strategy:
+  type: Recreate
+
+service:
+  enabled: true
+  portName: postgres
+  port: 5432
+  targetPort: 5432
+
+ingress:
+  enabled: false
+
+# Demo credentials expected by the upstream example-voting-app images
+# (For real apps, reference SealedSecrets via `envFromSecrets` instead.)
+config:
+  env:
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: postgres
+    PGDATA: /var/lib/postgresql/data/pgdata
+
+# Ephemeral storage for easy cluster testing (switch to `persistence` to retain data)
+emptyDirs:
+  data:
+    mountPath: /var/lib/postgresql/data
+
+probes:
+  enabled: true
+  liveness:
+    exec:
+      command:
+        - pg_isready
+        - -U
+        - postgres
+  readiness:
+    exec:
+      command:
+        - pg_isready
+        - -U
+        - postgres
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+podSecurityContext: null
+securityContext: null

@@ -1,0 +1,57 @@
+# ==============================================================================
+# Cluster-Wide Defaults
+# ==============================================================================
+# This file is automatically layered BEFORE every app's apps/<app>/values.yaml
+# by the ArgoCD ApplicationSet.
+#
+# Update these values once to match your cluster infrastructure. Individual apps
+# inherit these settings automatically and only need to override what differs.
+# ==============================================================================
+
+cluster:
+  # Default base domain used when an app configures `ingress.subdomain`
+  # Example: subdomain "api" -> "api.example.com"
+  baseDomain: 10.10.20.200.nip.io
+
+  # Ingress controller settings (NGINX or Traefik)
+  ingress:
+    # Set to "nginx", "traefik", etc. matching your cluster's IngressClass
+    className: nginx
+    # Default annotations applied to every Ingress (can be overridden per app)
+    annotations: {}
+      # nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+      # nginx.ingress.kubernetes.io/ssl-redirect: "true"
+
+  # cert-manager defaults for automatic TLS certificates
+  certManager:
+    enabled: true
+    # Name of your ClusterIssuer (e.g. letsencrypt-prod, letsencrypt-staging)
+    clusterIssuer: letsencrypt-prod
+
+  # external-dns defaults for automatic DNS record creation
+  externalDns:
+    enabled: true
+    # Default DNS record TTL in seconds
+    ttl: 300
+    # Optional target override (e.g. CNAME or LoadBalancer IP). Leave empty to
+    # let external-dns use the Ingress controller's advertised address.
+    target: ""
+    # Extra external-dns annotations applied to every Ingress
+    annotations: {}
+      # external-dns.alpha.kubernetes.io/cloudflare-proxied: "false"
+
+  # Container registry defaults (e.g. GitHub Container Registry)
+  registry:
+    # Pull secrets automatically attached to every Pod / Job / CronJob.
+    # Ensure these Secrets exist in each app's namespace (e.g. via SealedSecrets
+    # or a Secret replicator like Reflector / Kyverno).
+    imagePullSecrets: []
+      # - name: ghcr-credentials
+
+  # Default StorageClass for PVCs (empty string uses cluster default StorageClass)
+  storage:
+    defaultClassName: ""
+
+# Default labels applied to all resources across all apps
+commonLabels:
+  managed-by: argocd
