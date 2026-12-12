@@ -11,7 +11,7 @@
 cluster:
   # Default base domain used when an app configures `ingress.subdomain`
   # Example: subdomain "api" -> "api.example.com"
-  baseDomain: 10.10.20.200.nip.io
+  baseDomain: apps.smcreative.ch
 
   # Ingress controller settings (NGINX or Traefik)
   ingress:
@@ -26,7 +26,7 @@ cluster:
   certManager:
     enabled: true
     # Name of your ClusterIssuer (e.g. letsencrypt-prod, letsencrypt-staging)
-    clusterIssuer: selfsigned
+    clusterIssuer: letsencrypt-prod
 
   # external-dns defaults for automatic DNS record creation
   externalDns:

@@ -1,8 +1,36 @@
-# Let's Encrypt can't validate *.nip.io on a private IP, so issue self-signed certs.
-# Swap for an ACME issuer (DNS-01) once there is a real domain.
+# Let's Encrypt via Cloudflare DNS-01 (works for private IPs; no inbound access needed).
+# Token lives in the SealedSecret cloudflare-api-token (cert-manager namespace).
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
-  name: selfsigned
+  name: letsencrypt-prod
 spec:
-  selfSigned: {}
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: szabo.mate.992@gmail.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token
+---
+# Use for testing (untrusted certs, no rate limits): set cluster.certManager.clusterIssuer to this.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: szabo.mate.992@gmail.com
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token
