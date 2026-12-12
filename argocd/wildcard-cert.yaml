@@ -1,0 +1,24 @@
+# One wildcard certificate for every host under apps.smcreative.ch (argocd, hubble, traefik, app subdomains).
+# Traefik serves it for any host without a per-ingress TLS secret. DNS-01 via Cloudflare; issuance can
+# take ~30 min because Cloudflare serves API-created TXT records slowly.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wildcard-apps
+  namespace: traefik
+spec:
+  secretName: wildcard-apps-tls
+  dnsNames:
+    - "*.apps.smcreative.ch"
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: traefik
+spec:
+  defaultCertificate:
+    secretName: wildcard-apps-tls
